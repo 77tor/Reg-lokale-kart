@@ -38,16 +38,17 @@ function lukkRetestModul() {
     if (modal) modal.style.display = 'none';
 }
 
+
 function byggRetestModalHTML() {
     const style = document.createElement('style');
     style.textContent = `
         #retest-modal-overlay {
             position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65);
             display: none; align-items: center; justify-content: center;
-            z-index: 9999; padding: 20px;
+            z-index: 9999; padding: 16px; box-sizing: border-box;
         }
         .rt-window {
-            background: #fff; width: 100%; max-width: 1100px; max-height: 90vh;
+            background: #fff; width: 95vw; max-width: 1320px; max-height: 92vh;
             border-radius: 12px; box-shadow: 0 20px 40px rgba(0,0,0,0.25);
             display: flex; flex-direction: column; overflow: hidden;
         }
@@ -58,41 +59,90 @@ function byggRetestModalHTML() {
         .rt-header h2 { margin: 0; font-size: 1.15rem; display: flex; align-items: center; gap: 10px; }
         .rt-badge { background: #3b82f6; font-size: 0.75rem; padding: 3px 9px; border-radius: 99px; font-weight: 600; }
         .rt-close { background: none; border: none; color: #fff; font-size: 1.6rem; cursor: pointer; line-height: 1; }
-        .rt-body { padding: 18px 22px; overflow-y: auto; flex: 1; }
+        .rt-body { padding: 16px 20px; overflow-y: auto; flex: 1; }
         .rt-filters {
             display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-            gap: 12px; background: #f8fafc; padding: 12px; border-radius: 8px; border: 1px solid #e2e8f0;
-            margin-bottom: 18px;
+            gap: 12px; background: #f8fafc; padding: 12px 14px; border-radius: 8px; border: 1px solid #e2e8f0;
+            margin-bottom: 16px;
         }
         .rt-filters label { display: block; font-size: 0.78rem; font-weight: 600; color: #475569; margin-bottom: 4px; }
-        .rt-filters select { width: 100%; padding: 6px 9px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; }
-        .rt-layout { display: grid; grid-template-columns: 270px 1fr; gap: 18px; align-items: start; }
-        @media (max-width: 820px) { .rt-layout { grid-template-columns: 1fr; } }
+        .rt-filters select { width: 100%; padding: 6px 9px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; font-size: 0.9rem; }
+        
+        /* Responsiv to-kolonne layout (tilpasser seg laptop og stor skjerm) */
+        .rt-layout {
+            display: grid;
+            grid-template-columns: minmax(250px, 290px) minmax(0, 1fr);
+            gap: 18px;
+            align-items: start;
+        }
+        @media (max-width: 860px) {
+            .rt-layout { grid-template-columns: 1fr; }
+        }
+
         .rt-student-picker {
             border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; padding: 12px;
-            max-height: 440px; overflow-y: auto;
+            max-height: 55vh; overflow-y: auto;
         }
-        .rt-student-picker h3 { margin: 0 0 6px 0; font-size: 0.95rem; color: #1e293b; }
+        .rt-student-picker h3 { margin: 0 0 4px 0; font-size: 0.95rem; color: #1e293b; text-align: left; }
+        
+        /* Fikser checkbox + navn slik at global CSS ikke ødelegger */
         .rt-student-item {
-            display: flex; align-items: center; gap: 8px; padding: 5px 7px;
-            border-radius: 5px; cursor: pointer; font-size: 0.88rem;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: flex-start !important;
+            gap: 10px !important;
+            padding: 6px 8px !important;
+            margin: 2px 0 !important;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.88rem;
+            font-weight: 400 !important;
+            color: #1e293b;
+            text-align: left !important;
         }
         .rt-student-item:hover { background: #e2e8f0; }
-        .rt-table-wrap { border: 1px solid #e2e8f0; border-radius: 8px; overflow-x: auto; }
+        .rt-student-item input[type="checkbox"] {
+            width: 16px !important;
+            height: 16px !important;
+            min-width: 16px !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .rt-student-name {
+            flex: 1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            text-align: left;
+        }
+        .rt-kritisk-badge {
+            background: #fee2e2;
+            color: #dc2626;
+            font-weight: 700;
+            font-size: 0.75rem;
+            padding: 1px 6px;
+            border-radius: 99px;
+            flex-shrink: 0;
+        }
+
+        .rt-table-wrap { border: 1px solid #e2e8f0; border-radius: 8px; overflow-x: auto; background: #fff; }
         .rt-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-        .rt-table th { background: #f1f5f9; padding: 9px 6px; text-align: center; border-bottom: 1px solid #cbd5e1; color: #334155; }
-        .rt-table th:first-child, .rt-table td:first-child { text-align: left; padding-left: 12px; font-weight: 500; white-space: nowrap; }
-        .rt-table td { padding: 7px 6px; text-align: center; border-bottom: 1px solid #e2e8f0; }
+        .rt-table th { background: #f1f5f9; padding: 10px 8px; text-align: center; border-bottom: 1px solid #cbd5e1; color: #334155; white-space: nowrap; }
+        .rt-table th:first-child, .rt-table td:first-child { text-align: left; padding-left: 14px; font-weight: 500; white-space: nowrap; }
+        .rt-table td { padding: 8px; text-align: center; border-bottom: 1px solid #e2e8f0; }
         .rt-input {
-            width: 50px; padding: 5px; text-align: center; border: 1px solid #cbd5e1;
+            width: 54px !important; padding: 5px !important; margin: 0 auto !important;
+            text-align: center; border: 1px solid #cbd5e1;
             border-radius: 5px; font-size: 0.92rem;
         }
         .rt-input:focus { outline: 2px solid #2563eb; border-color: #2563eb; }
         .rt-kritisk { background-color: #fee2e2 !important; color: #b91c1c; font-weight: 700; }
         .rt-ok { background-color: #dcfce7 !important; color: #15803d; font-weight: 700; }
         .rt-footer {
-            padding: 12px 22px; background: #f8fafc; border-top: 1px solid #e2e8f0;
-            display: flex; justify-content: space-between; align-items: center;
+            padding: 12px 20px; background: #f8fafc; border-top: 1px solid #e2e8f0;
+            display: flex; justify-content: space-between; align-items: center; gap: 12px;
         }
         .rt-btn-save {
             background: #16a34a; color: #fff; border: none; padding: 9px 18px;
@@ -122,7 +172,7 @@ function byggRetestModalHTML() {
                 <div class="rt-layout">
                     <div class="rt-student-picker">
                         <h3>1. Kryss av kurselever</h3>
-                        <p style="font-size:0.78rem; color:#64748b; margin:0 0 10px 0;">
+                        <p style="font-size:0.78rem; color:#64748b; margin:0 0 10px 0; text-align:left;">
                             Velg elevene som skal ha registrert retest:
                         </p>
                         <div id="rt-elevliste-checkbox">Laster elever...</div>
@@ -148,10 +198,12 @@ function byggRetestModalHTML() {
     return overlay;
 }
 
+
 let rtValgteElever = new Set();
 let rtEksisterendeData = {};
 let rtKlasseElever = [];
 let rtGjeldendeOppsett = null;
+
 
 async function lastRetestData() {
     const aar = document.getElementById('rt-aar').value;
@@ -198,14 +250,14 @@ async function lastRetestData() {
             const erValgt = rtValgteElever.has(navn);
             const ordInfo = ordData[navn];
             const kritiskMerk = (ordInfo && ordInfo.sum !== undefined && rtGjeldendeOppsett && ordInfo.sum <= rtGjeldendeOppsett.grenseTotal)
-                ? `<span title="Under kritisk grense på ordinær prøve (${ordInfo.sum} p)" style="color:#dc2626; font-weight:bold; margin-left:auto;">!</span>`
+                ? `<span class="rt-kritisk-badge" title="Under kritisk grense på ordinær prøve (${ordInfo.sum} p)">!</span>`
                 : '';
 
             return `
-                <label class="rt-student-item">
+                <label class="rt-student-item" title="${navn}">
                     <input type="checkbox" data-idx="${idx}" ${erValgt ? 'checked' : ''} 
                            onchange="toggleRetestElev(${idx}, this.checked)">
-                    <span>${navn}</span>
+                    <span class="rt-student-name">${navn}</span>
                     ${kritiskMerk}
                 </label>
             `;
