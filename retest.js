@@ -47,40 +47,63 @@ function byggRetestModalHTML() {
             z-index: 9999; padding: 16px; box-sizing: border-box;
         }
         .rt-window {
-            background: #fff; width: 95vw; max-width: 1320px; max-height: 92vh;
-            border-radius: 12px; box-shadow: 0 20px 40px rgba(0,0,0,0.25);
-            display: flex; flex-direction: column; overflow: hidden;
+            background: #fff;
+            width: 95vw;
+            max-width: 1320px;
+            height: 82vh;
+            min-height: 500px;
+            max-height: 820px;
+            border-radius: 12px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.25);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
         }
         .rt-header {
             background: #1e3a8a; color: #fff; padding: 14px 22px;
             display: flex; justify-content: space-between; align-items: center;
+            flex-shrink: 0;
         }
         .rt-header h2 { margin: 0; font-size: 1.15rem; display: flex; align-items: center; gap: 10px; }
         .rt-badge { background: #3b82f6; font-size: 0.75rem; padding: 3px 9px; border-radius: 99px; font-weight: 600; }
         .rt-close { background: none; border: none; color: #fff; font-size: 1.6rem; cursor: pointer; line-height: 1; }
-        .rt-body { padding: 16px 20px; overflow-y: auto; flex: 1; }
+        .rt-body {
+            padding: 16px 20px;
+            overflow: hidden;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
         .rt-filters {
             display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
             gap: 12px; background: #f8fafc; padding: 12px 14px; border-radius: 8px; border: 1px solid #e2e8f0;
             margin-bottom: 16px;
+            flex-shrink: 0;
         }
         .rt-filters label { display: block; font-size: 0.78rem; font-weight: 600; color: #475569; margin-bottom: 4px; }
         .rt-filters select { width: 100%; padding: 6px 9px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; font-size: 0.9rem; }
         
-        /* Responsiv to-kolonne layout (tilpasser seg laptop og stor skjerm) */
+        /* Responsiv to-kolonne layout som fyller hele høyden i modalen */
         .rt-layout {
             display: grid;
             grid-template-columns: minmax(250px, 290px) minmax(0, 1fr);
             gap: 18px;
-            align-items: start;
+            flex: 1;
+            min-height: 0;
+            align-items: stretch;
         }
         @media (max-width: 860px) {
-            .rt-layout { grid-template-columns: 1fr; }
+            .rt-layout { grid-template-columns: 1fr; overflow-y: auto; }
         }
 
         .rt-student-picker {
-            border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; padding: 12px;
-            max-height: 55vh; overflow-y: auto;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            background: #f8fafc;
+            padding: 12px;
+            height: 100%;
+            box-sizing: border-box;
+            overflow-y: auto;
         }
         .rt-student-picker h3 { margin: 0 0 4px 0; font-size: 0.95rem; color: #1e293b; text-align: left; }
         
@@ -135,7 +158,14 @@ function byggRetestModalHTML() {
             flex-shrink: 0;
         }
 
-        .rt-table-wrap { border: 1px solid #e2e8f0; border-radius: 8px; overflow-x: auto; background: #fff; }
+        .rt-table-wrap {
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            overflow: auto;
+            height: 100%;
+            box-sizing: border-box;
+            background: #fff;
+        }
         .rt-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
         .rt-table th { background: #f1f5f9; padding: 10px 8px; text-align: center; border-bottom: 1px solid #cbd5e1; color: #334155; white-space: nowrap; }
         .rt-table th:first-child, .rt-table td:first-child { text-align: left; padding-left: 14px; font-weight: 500; white-space: nowrap; }
@@ -151,6 +181,7 @@ function byggRetestModalHTML() {
         .rt-footer {
             padding: 12px 20px; background: #f8fafc; border-top: 1px solid #e2e8f0;
             display: flex; justify-content: space-between; align-items: center; gap: 12px;
+            flex-shrink: 0;
         }
         .rt-btn-save {
             background: #16a34a; color: #fff; border: none; padding: 9px 18px;
@@ -227,13 +258,22 @@ async function lastRetestData() {
     const klasse = document.getElementById('rt-klasse').value;
 
     const cbContainer = document.getElementById('rt-elevliste-checkbox');
-    cbContainer.innerHTML = 'Henter klasseliste...';
     document.getElementById('rt-status-tekst').textContent = 'Lagres kun på enkelteleven (v.2).';
 
     // Hent samme oppgaveoppsett som hovedprøven
     rtGjeldendeOppsett = typeof hentOppsettSpesifikk === 'function'
         ? hentOppsettSpesifikk(aar, fag, periode, trinn)
         : null;
+
+    if (!aar || !periode || !fag || !trinn || !klasse) {
+        rtKlasseElever = [];
+        rtValgteElever = new Set();
+        cbContainer.innerHTML = '<em style="color:#64748b; font-size:0.85rem;">Velg skoleår, periode, fag, trinn og klasse i menyen over for å se elevliste.</em>';
+        tegnRetestTabell();
+        return;
+    }
+
+    cbContainer.innerHTML = 'Henter klasseliste...';
 
     // 1. Hent klasselisten fra ordinær kartlegging for valgt år/fag/periode/trinn/klasse
     const ordSti = `kartlegging/${aar}/${fag}/${periode}/${trinn}/${klasse}`;
