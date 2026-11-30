@@ -38,7 +38,6 @@ function lukkRetestModul() {
     if (modal) modal.style.display = 'none';
 }
 
-
 function byggRetestModalHTML() {
     const style = document.createElement('style');
     style.textContent = `
@@ -198,12 +197,18 @@ function byggRetestModalHTML() {
     return overlay;
 }
 
-
 let rtValgteElever = new Set();
 let rtEksisterendeData = {};
 let rtKlasseElever = [];
 let rtGjeldendeOppsett = null;
 
+function rtEscapeAttr(str) {
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
 
 async function lastRetestData() {
     const aar = document.getElementById('rt-aar').value;
@@ -254,7 +259,7 @@ async function lastRetestData() {
                 : '';
 
             return `
-                <label class="rt-student-item" title="${navn}">
+                <label class="rt-student-item" title="${rtEscapeAttr(navn)}">
                     <input type="checkbox" data-idx="${idx}" ${erValgt ? 'checked' : ''} 
                            onchange="toggleRetestElev(${idx}, this.checked)">
                     <span class="rt-student-name">${navn}</span>
@@ -302,33 +307,56 @@ function tegnRetestTabell() {
     oppsett.oppgaver.forEach(oppg => {
         thead += `<th>${oppg.navn}<br><small style="font-weight:400; color:#64748b;">max ${oppg.maks}</small></th>`;
     });
-    thead += `<th>Sum<br><small style="font-weight:400; color:#64748b;">(Kritisk: ≤${oppsett.grenseTotal})</small></th></tr>`;
+    thead += `
+        <th>Sum<br><small style="font-weight:400; color:#64748b;">(Kritisk: ≤${oppsett.grenseTotal})</small></th>
+        <th style="width:90px;">Status</th>
+        <th style="width:45px;" title="Slett retest"></th>
+    </tr>`;
 
     let tbody = '';
-    aktiveElever.forEach((navn, radIdx) => {
+    aktiveElever.forEach((navn) => {
+        const erLagretFraFor = Boolean(rtEksisterendeData[navn]);
         const lagret = rtEksisterendeData[navn]?.poeng || [];
-        tbody += `<tr data-elev-navn="${navn.replace(/"/g, '&quot;')}"><td>${navn}</td>`;
+        const safeNavn = rtEscapeAttr(navn);
+
+        const statusBadge = erLagretFraFor
+            ? `<span class="rt-rad-status" style="color:#15803d; font-size:0.78rem; font-weight:600;">✔ Lagret</span>`
+            : `<span class="rt-rad-status" style="color:#d97706; font-size:0.78rem; font-weight:600;">● Ny</span>`;
+
+        tbody += `<tr data-elev-navn="${safeNavn}"><td>${navn}</td>`;
         oppsett.oppgaver.forEach((oppg, oppgIdx) => {
             const val = lagret[oppgIdx] !== undefined ? lagret[oppgIdx] : '';
             tbody += `
                 <td>
                     <input type="number" class="rt-input" min="0" max="${oppg.maks}" 
                            data-oppg-idx="${oppgIdx}" value="${val}"
-                           oninput="oppdaterRetestRadSum(this, ${oppg.maks}, ${oppsett.grenseTotal})">
+                           oninput="oppdaterRetestRadSum(this, ${oppg.maks}, ${oppsett.grenseTotal}, true)">
                 </td>`;
         });
-        tbody += `<td class="rt-sum-celle">-</td></tr>`;
+        tbody += `
+            <td class="rt-sum-celle">-</td>
+            <td style="white-space:nowrap;">${statusBadge}</td>
+            <td>
+                <button type="button" onclick="slettRetestElev(this)" title="Slett retest for ${safeNavn}"
+                        style="background:none; border:none; cursor:pointer; font-size:1rem; padding:4px 6px; border-radius:4px; opacity:0.75;"
+                        onmouseover="this.style.opacity='1'; this.style.background='#fee2e2';"
+                        onmouseout="this.style.opacity='0.75'; this.style.background='none';">
+                    🗑️
+                </button>
+            </td>
+        </tr>`;
     });
 
     tabell.innerHTML = `<thead>${thead}</thead><tbody>${tbody}</tbody>`;
 
+    // Beregn sum ved innlasting uten å markere raden som "endret"
     tabell.querySelectorAll('tbody tr').forEach(tr => {
         const forsteInput = tr.querySelector('input');
-        if (forsteInput) oppdaterRetestRadSum(forsteInput, Number(forsteInput.max), oppsett.grenseTotal);
+        if (forsteInput) oppdaterRetestRadSum(forsteInput, Number(forsteInput.max), oppsett.grenseTotal, false);
     });
 }
 
-function oppdaterRetestRadSum(inputEl, maxVerdi, kritiskGrense) {
+function oppdaterRetestRadSum(inputEl, maxVerdi, kritiskGrense, erBrukerEndring = true) {
     if (inputEl.value !== '' && Number(inputEl.value) > maxVerdi) inputEl.value = maxVerdi;
     if (inputEl.value !== '' && Number(inputEl.value) < 0) inputEl.value = 0;
 
@@ -352,6 +380,52 @@ function oppdaterRetestRadSum(inputEl, maxVerdi, kritiskGrense) {
         sumCelle.textContent = sum;
         sumCelle.className = 'rt-sum-celle ' + (sum <= kritiskGrense ? 'rt-kritisk' : 'rt-ok');
     }
+
+    // Hvis brukeren redigerer et tall, vis tydelig at endringen ikke er lagret ennå
+    if (erBrukerEndring) {
+        const statusEl = tr.querySelector('.rt-rad-status');
+        if (statusEl) {
+            statusEl.textContent = '● Endret';
+            statusEl.style.color = '#d97706';
+        }
+    }
+}
+
+async function slettRetestElev(btnEl) {
+    const tr = btnEl.closest('tr');
+    const navn = tr.dataset.elevNavn;
+    if (!navn) return;
+
+    const erLagretIDb = Boolean(rtEksisterendeData[navn]);
+
+    // Spør om bekreftelse hvis eleven allerede har lagrede resultater
+    if (erLagretIDb) {
+        const bekreft = confirm(`Er du sikker på at du vil slette retest-resultatet for ${navn}?`);
+        if (!bekreft) return;
+
+        const aar = document.getElementById('rt-aar').value;
+        const periode = document.getElementById('rt-periode').value;
+        const fag = document.getElementById('rt-fag').value;
+        const trinn = document.getElementById('rt-trinn').value;
+        const klasse = document.getElementById('rt-klasse').value;
+
+        const elevSti = `retest_kartlegging/${aar}/${fag}/${periode}/${trinn}/${klasse}/${navn}`;
+        await db.ref(elevSti).remove();
+        delete rtEksisterendeData[navn];
+    }
+
+    // Fjern fra valgte elever og fjern haken i listen til venstre
+    rtValgteElever.delete(navn);
+    const idx = rtKlasseElever.indexOf(navn);
+    if (idx !== -1) {
+        const cb = document.querySelector(`#rt-elevliste-checkbox input[data-idx="${idx}"]`);
+        if (cb) cb.checked = false;
+    }
+
+    document.getElementById('rt-status-tekst').innerHTML =
+        `<span style="color:#b91c1c;">🗑️ Fjernet retest for <strong>${navn}</strong>.</span>`;
+
+    tegnRetestTabell();
 }
 
 async function lagreRetestResultater() {
@@ -395,5 +469,6 @@ async function lagreRetestResultater() {
     statusEl.textContent = 'Lagrer...';
     await db.ref(rtSti).set(nyttObjekt);
     rtEksisterendeData = nyttObjekt;
+    tegnRetestTabell();
     statusEl.innerHTML = `<strong style="color:#15803d;">✔ Lagret! (${Object.keys(nyttObjekt).length} elever oppdatert i v.2)</strong>`;
 }
