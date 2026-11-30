@@ -1,0 +1,347 @@
+/* ==========================================================================
+   MODUL: RETEST ETTER KURS (v.2)
+   Lagres isolert under retest_kartlegging/{aar}/{fag}/{periode}/{trinn}/{klasse}
+   ========================================================================== */
+
+function aapneRetestModul() {
+    // Lukk brukermenyen
+    const dd = document.getElementById('userDropdown');
+    if (dd) dd.classList.remove('show');
+
+    let modal = document.getElementById('retest-modal-overlay');
+    if (!modal) {
+        modal = byggRetestModalHTML();
+        document.body.appendChild(modal);
+    }
+
+    // Speil nedtrekksmenyene fra hovedsiden (mAar, mPeriode, mFag, mTrinn, mKlasse)
+    const speilMeny = (hovedId, rtId) => {
+        const hoved = document.getElementById(hovedId);
+        const rt = document.getElementById(rtId);
+        if (hoved && rt) {
+            rt.innerHTML = hoved.innerHTML;
+            rt.value = hoved.value;
+        }
+    };
+    speilMeny('mAar', 'rt-aar');
+    speilMeny('mPeriode', 'rt-periode');
+    speilMeny('mFag', 'rt-fag');
+    speilMeny('mTrinn', 'rt-trinn');
+    speilMeny('mKlasse', 'rt-klasse');
+
+    modal.style.display = 'flex';
+    lastRetestData();
+}
+
+function lukkRetestModul() {
+    const modal = document.getElementById('retest-modal-overlay');
+    if (modal) modal.style.display = 'none';
+}
+
+function byggRetestModalHTML() {
+    const style = document.createElement('style');
+    style.textContent = `
+        #retest-modal-overlay {
+            position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65);
+            display: none; align-items: center; justify-content: center;
+            z-index: 9999; padding: 20px;
+        }
+        .rt-window {
+            background: #fff; width: 100%; max-width: 1100px; max-height: 90vh;
+            border-radius: 12px; box-shadow: 0 20px 40px rgba(0,0,0,0.25);
+            display: flex; flex-direction: column; overflow: hidden;
+        }
+        .rt-header {
+            background: #1e3a8a; color: #fff; padding: 14px 22px;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .rt-header h2 { margin: 0; font-size: 1.15rem; display: flex; align-items: center; gap: 10px; }
+        .rt-badge { background: #3b82f6; font-size: 0.75rem; padding: 3px 9px; border-radius: 99px; font-weight: 600; }
+        .rt-close { background: none; border: none; color: #fff; font-size: 1.6rem; cursor: pointer; line-height: 1; }
+        .rt-body { padding: 18px 22px; overflow-y: auto; flex: 1; }
+        .rt-filters {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 12px; background: #f8fafc; padding: 12px; border-radius: 8px; border: 1px solid #e2e8f0;
+            margin-bottom: 18px;
+        }
+        .rt-filters label { display: block; font-size: 0.78rem; font-weight: 600; color: #475569; margin-bottom: 4px; }
+        .rt-filters select { width: 100%; padding: 6px 9px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; }
+        .rt-layout { display: grid; grid-template-columns: 270px 1fr; gap: 18px; align-items: start; }
+        @media (max-width: 820px) { .rt-layout { grid-template-columns: 1fr; } }
+        .rt-student-picker {
+            border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; padding: 12px;
+            max-height: 440px; overflow-y: auto;
+        }
+        .rt-student-picker h3 { margin: 0 0 6px 0; font-size: 0.95rem; color: #1e293b; }
+        .rt-student-item {
+            display: flex; align-items: center; gap: 8px; padding: 5px 7px;
+            border-radius: 5px; cursor: pointer; font-size: 0.88rem;
+        }
+        .rt-student-item:hover { background: #e2e8f0; }
+        .rt-table-wrap { border: 1px solid #e2e8f0; border-radius: 8px; overflow-x: auto; }
+        .rt-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+        .rt-table th { background: #f1f5f9; padding: 9px 6px; text-align: center; border-bottom: 1px solid #cbd5e1; color: #334155; }
+        .rt-table th:first-child, .rt-table td:first-child { text-align: left; padding-left: 12px; font-weight: 500; white-space: nowrap; }
+        .rt-table td { padding: 7px 6px; text-align: center; border-bottom: 1px solid #e2e8f0; }
+        .rt-input {
+            width: 50px; padding: 5px; text-align: center; border: 1px solid #cbd5e1;
+            border-radius: 5px; font-size: 0.92rem;
+        }
+        .rt-input:focus { outline: 2px solid #2563eb; border-color: #2563eb; }
+        .rt-kritisk { background-color: #fee2e2 !important; color: #b91c1c; font-weight: 700; }
+        .rt-ok { background-color: #dcfce7 !important; color: #15803d; font-weight: 700; }
+        .rt-footer {
+            padding: 12px 22px; background: #f8fafc; border-top: 1px solid #e2e8f0;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .rt-btn-save {
+            background: #16a34a; color: #fff; border: none; padding: 9px 18px;
+            border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.92rem;
+        }
+        .rt-btn-save:hover { background: #15803d; }
+    `;
+    document.head.appendChild(style);
+
+    const overlay = document.createElement('div');
+    overlay.id = 'retest-modal-overlay';
+    overlay.innerHTML = `
+        <div class="rt-window">
+            <div class="rt-header">
+                <h2>🔄 Retest etter kurs <span class="rt-badge">v.2 – Påvirker ikke klassesnitt</span></h2>
+                <button class="rt-close" onclick="lukkRetestModul()" title="Lukk">&times;</button>
+            </div>
+            <div class="rt-body">
+                <div class="rt-filters">
+                    <div><label>Skoleår</label><select id="rt-aar" onchange="lastRetestData()"></select></div>
+                    <div><label>Periode</label><select id="rt-periode" onchange="lastRetestData()"></select></div>
+                    <div><label>Fag</label><select id="rt-fag" onchange="lastRetestData()"></select></div>
+                    <div><label>Trinn</label><select id="rt-trinn" onchange="lastRetestData()"></select></div>
+                    <div><label>Klasse</label><select id="rt-klasse" onchange="lastRetestData()"></select></div>
+                </div>
+
+                <div class="rt-layout">
+                    <div class="rt-student-picker">
+                        <h3>1. Kryss av kurselever</h3>
+                        <p style="font-size:0.78rem; color:#64748b; margin:0 0 10px 0;">
+                            Velg elevene som skal ha registrert retest:
+                        </p>
+                        <div id="rt-elevliste-checkbox">Laster elever...</div>
+                    </div>
+
+                    <div class="rt-table-wrap">
+                        <table class="rt-table" id="rt-poeng-tabell">
+                            <thead><tr><th>Velg elever til venstre for å registrere poeng</th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="rt-footer">
+                <span id="rt-status-tekst" style="font-size:0.85rem; color:#64748b;">Lagres kun på enkelteleven (v.2).</span>
+                <div style="display:flex; gap:10px;">
+                    <button type="button" onclick="lukkRetestModul()" style="padding:9px 15px; border:1px solid #cbd5e1; background:#fff; border-radius:6px; cursor:pointer;">Lukk</button>
+                    <button type="button" class="rt-btn-save" onclick="lagreRetestResultater()">💾 Lagre retest-resultater</button>
+                </div>
+            </div>
+        </div>
+    `;
+    return overlay;
+}
+
+let rtValgteElever = new Set();
+let rtEksisterendeData = {};
+let rtKlasseElever = [];
+let rtGjeldendeOppsett = null;
+
+async function lastRetestData() {
+    const aar = document.getElementById('rt-aar').value;
+    const periode = document.getElementById('rt-periode').value;
+    const fag = document.getElementById('rt-fag').value;
+    const trinn = document.getElementById('rt-trinn').value;
+    const klasse = document.getElementById('rt-klasse').value;
+
+    const cbContainer = document.getElementById('rt-elevliste-checkbox');
+    cbContainer.innerHTML = 'Henter klasseliste...';
+    document.getElementById('rt-status-tekst').textContent = 'Lagres kun på enkelteleven (v.2).';
+
+    // Hent samme oppgaveoppsett som hovedprøven
+    rtGjeldendeOppsett = typeof hentOppsettSpesifikk === 'function'
+        ? hentOppsettSpesifikk(aar, fag, periode, trinn)
+        : null;
+
+    // 1. Hent klasselisten fra ordinær kartlegging for valgt år/fag/periode/trinn/klasse
+    const ordSti = `kartlegging/${aar}/${fag}/${periode}/${trinn}/${klasse}`;
+    const ordSnap = await db.ref(ordSti).once('value');
+    const ordData = ordSnap.val() || {};
+
+    // Samle elevnavn (filtrer bort slettede)
+    const navnSett = new Set();
+    Object.entries(ordData).forEach(([navn, info]) => {
+        if (info && !info.slettet) navnSett.add(navn);
+    });
+
+    // 2. Hent allerede lagrede retest-data fra isolert sti
+    const rtSti = `retest_kartlegging/${aar}/${fag}/${periode}/${trinn}/${klasse}`;
+    const rtSnap = await db.ref(rtSti).once('value');
+    rtEksisterendeData = rtSnap.val() || {};
+
+    // Sørg for at eventuelle elever som allerede har retest også er med i listen
+    Object.keys(rtEksisterendeData).forEach(navn => navnSett.add(navn));
+
+    rtKlasseElever = Array.from(navnSett).sort((a, b) => a.localeCompare(b, 'nb'));
+    rtValgteElever = new Set(Object.keys(rtEksisterendeData));
+
+    if (rtKlasseElever.length === 0) {
+        cbContainer.innerHTML = '<em style="color:#64748b; font-size:0.85rem;">Ingen elever funnet i denne klassen for valgt prøve.</em>';
+    } else {
+        cbContainer.innerHTML = rtKlasseElever.map((navn, idx) => {
+            const erValgt = rtValgteElever.has(navn);
+            const ordInfo = ordData[navn];
+            const kritiskMerk = (ordInfo && ordInfo.sum !== undefined && rtGjeldendeOppsett && ordInfo.sum <= rtGjeldendeOppsett.grenseTotal)
+                ? `<span title="Under kritisk grense på ordinær prøve (${ordInfo.sum} p)" style="color:#dc2626; font-weight:bold; margin-left:auto;">!</span>`
+                : '';
+
+            return `
+                <label class="rt-student-item">
+                    <input type="checkbox" data-idx="${idx}" ${erValgt ? 'checked' : ''} 
+                           onchange="toggleRetestElev(${idx}, this.checked)">
+                    <span>${navn}</span>
+                    ${kritiskMerk}
+                </label>
+            `;
+        }).join('');
+    }
+
+    tegnRetestTabell();
+}
+
+function toggleRetestElev(idx, skalMed) {
+    const navn = rtKlasseElever[idx];
+    if (!navn) return;
+    if (skalMed) {
+        rtValgteElever.add(navn);
+    } else {
+        rtValgteElever.delete(navn);
+    }
+    tegnRetestTabell();
+}
+
+function tegnRetestTabell() {
+    const tabell = document.getElementById('rt-poeng-tabell');
+    const oppsett = rtGjeldendeOppsett;
+
+    if (!oppsett || !oppsett.oppgaver) {
+        tabell.innerHTML = '<thead><tr><th>Fant ikke oppgaveoppsett for valgt fag/trinn/periode.</th></tr></thead>';
+        return;
+    }
+
+    const aktiveElever = rtKlasseElever.filter(navn => rtValgteElever.has(navn));
+    if (aktiveElever.length === 0) {
+        tabell.innerHTML = `
+            <thead><tr><th>Ingen elever krysset av</th></tr></thead>
+            <tbody><tr><td style="padding:24px; color:#64748b; text-align:center;">
+                Kryss av én eller flere elever i listen til venstre for å legge inn resultater fra retesten.<br>
+                <small>(Elever merket med rødt <strong style="color:#dc2626;">!</strong> lå under kritisk grense på ordinær prøve.)</small>
+            </td></tr></tbody>`;
+        return;
+    }
+
+    let thead = `<tr><th>Elevnavn (Retest v.2)</th>`;
+    oppsett.oppgaver.forEach(oppg => {
+        thead += `<th>${oppg.navn}<br><small style="font-weight:400; color:#64748b;">max ${oppg.maks}</small></th>`;
+    });
+    thead += `<th>Sum<br><small style="font-weight:400; color:#64748b;">(Kritisk: ≤${oppsett.grenseTotal})</small></th></tr>`;
+
+    let tbody = '';
+    aktiveElever.forEach((navn, radIdx) => {
+        const lagret = rtEksisterendeData[navn]?.poeng || [];
+        tbody += `<tr data-elev-navn="${navn.replace(/"/g, '&quot;')}"><td>${navn}</td>`;
+        oppsett.oppgaver.forEach((oppg, oppgIdx) => {
+            const val = lagret[oppgIdx] !== undefined ? lagret[oppgIdx] : '';
+            tbody += `
+                <td>
+                    <input type="number" class="rt-input" min="0" max="${oppg.maks}" 
+                           data-oppg-idx="${oppgIdx}" value="${val}"
+                           oninput="oppdaterRetestRadSum(this, ${oppg.maks}, ${oppsett.grenseTotal})">
+                </td>`;
+        });
+        tbody += `<td class="rt-sum-celle">-</td></tr>`;
+    });
+
+    tabell.innerHTML = `<thead>${thead}</thead><tbody>${tbody}</tbody>`;
+
+    tabell.querySelectorAll('tbody tr').forEach(tr => {
+        const forsteInput = tr.querySelector('input');
+        if (forsteInput) oppdaterRetestRadSum(forsteInput, Number(forsteInput.max), oppsett.grenseTotal);
+    });
+}
+
+function oppdaterRetestRadSum(inputEl, maxVerdi, kritiskGrense) {
+    if (inputEl.value !== '' && Number(inputEl.value) > maxVerdi) inputEl.value = maxVerdi;
+    if (inputEl.value !== '' && Number(inputEl.value) < 0) inputEl.value = 0;
+
+    const tr = inputEl.closest('tr');
+    const inputs = tr.querySelectorAll('.rt-input');
+    let sum = 0;
+    let harTall = false;
+
+    inputs.forEach(inp => {
+        if (inp.value !== '') {
+            sum += Number(inp.value);
+            harTall = true;
+        }
+    });
+
+    const sumCelle = tr.querySelector('.rt-sum-celle');
+    if (!harTall) {
+        sumCelle.textContent = '-';
+        sumCelle.className = 'rt-sum-celle';
+    } else {
+        sumCelle.textContent = sum;
+        sumCelle.className = 'rt-sum-celle ' + (sum <= kritiskGrense ? 'rt-kritisk' : 'rt-ok');
+    }
+}
+
+async function lagreRetestResultater() {
+    const aar = document.getElementById('rt-aar').value;
+    const periode = document.getElementById('rt-periode').value;
+    const fag = document.getElementById('rt-fag').value;
+    const trinn = document.getElementById('rt-trinn').value;
+    const klasse = document.getElementById('rt-klasse').value;
+    const statusEl = document.getElementById('rt-status-tekst');
+
+    const rtSti = `retest_kartlegging/${aar}/${fag}/${periode}/${trinn}/${klasse}`;
+    const nyttObjekt = {};
+
+    document.querySelectorAll('#rt-poeng-tabell tbody tr[data-elev-navn]').forEach(tr => {
+        const navn = tr.dataset.elevNavn;
+        const poeng = [];
+        let sum = 0;
+        let harVerdi = false;
+
+        tr.querySelectorAll('.rt-input').forEach(inp => {
+            if (inp.value !== '') {
+                const v = Number(inp.value);
+                poeng.push(v);
+                sum += v;
+                harVerdi = true;
+            } else {
+                poeng.push(0);
+            }
+        });
+
+        if (harVerdi) {
+            nyttObjekt[navn] = {
+                poeng,
+                sum,
+                datoRegistrert: new Date().toISOString().split('T')[0],
+                versjon: 'v.2'
+            };
+        }
+    });
+
+    statusEl.textContent = 'Lagrer...';
+    await db.ref(rtSti).set(nyttObjekt);
+    rtEksisterendeData = nyttObjekt;
+    statusEl.innerHTML = `<strong style="color:#15803d;">✔ Lagret! (${Object.keys(nyttObjekt).length} elever oppdatert i v.2)</strong>`;
+}

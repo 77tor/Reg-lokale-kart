@@ -591,6 +591,7 @@ svg {
                 <div id="userDropdown" class="dropdown-content">
                     <a href="#" onclick="aapneKonto()">👤 Min konto</a>
                     <a href="#" onclick="aapneVeiledning()">📖 Brukerveiledning</a>
+		    <a href="#" onclick="aapneRetestModul(); return false;">🔄 Retest etter kurs</a>
                     <a href="#" onclick="aapneOppgaveOversikt()">📝 Prøver/fasit</a>
                     <a href="#" onclick="aapneKontaktAdmin()">✉️ Melding til admin</a>
                     <a href="#" id="adminLink" onclick="aapneAdminPanel()" style="display: none; border-top: 1px solid #eee;">🛠 Admin-panel</a>
@@ -1438,7 +1439,7 @@ Utviklet av <strong style="color: #2c3e50;">Tor Skarprud</strong> &bull; 2026 &b
     </span>
 </footer>
 
-
+<script src="retest.js"></script>
 <script src="Global_aar.js"></script>
 <script src="analyseMaler.js"></script>
 <script src="oppsett.js"></script>

@@ -855,22 +855,17 @@ else if (erLaast) {
 
 // <--- HER BEGYNNER ELEVHISTORIKK
 function beregnVekt(aarStreng, periode) {
-    // aarStreng er f.eks. "2024-2025", vi henter ut "2024"
     const aar = parseInt(aarStreng.split('-')[0]);
-    // Høst får 1 poeng, Vår får 2 poeng
     const periodeVekt = (periode === 'Høst') ? 1 : 2;
-    // Returnerer et tall, f.eks. 20241 eller 20242
     return (aar * 10) + periodeVekt;
 }
 
+let historikkChart = null;
 
-let historikkChart = null; // Lagrer chart-objektet globalt
-// <--- Egen kode for nullstill over
 async function visElevHistorikk(navn) {
     const tbody = document.getElementById('historikkTabellBody');
     tbody.innerHTML = "<tr><td colspan='5'>Søker etter data...</td></tr>";
     
-    // --- NY NAVNE-VASKER (Snu navn og fjerne komma) ---
     let visningsNavn = navn;
     if (navn.includes(',')) {
         const deler = navn.split(',');
@@ -888,16 +883,14 @@ async function visElevHistorikk(navn) {
 
     const terskelVekt = hentVekt(valgtAar, valgtPeriode);
 
-    // Oppdatert visning: Navnet er i fokus, (frem til...) er nøytral
     document.getElementById('historikkNavn').innerHTML = 
     `Historikk for ${visningsNavn} <span style="font-weight: normal; font-size: 0.85em; opacity: 0.8;">(frem til ${valgtPeriode} ${valgtAar})</span>`;
     
     document.getElementById('historikkModal').style.display = 'flex';
     document.body.classList.add('historikk-modus');
 
- const vFag = document.getElementById('mFag').value;
+    const vFag = document.getElementById('mFag').value;
     
-// --- DYNAMISK GENERERING AV ÅRSTALL ---
     let minAar = 2024; 
     let maksAar = new Date().getFullYear() + 1; 
 
@@ -913,18 +906,22 @@ async function visElevHistorikk(navn) {
     for (let aar = minAar; aar <= maksAar; aar++) {
         tilgjengeligeAar.push(`${aar}-${aar + 1}`);
     }
-    // --------------------------------------
 
     const perioder = ["Høst", "Vår"];
     let alleHistorikkData = [];
 
-    // --- DATASAMLING (Samme som før) ---
     for (const aar of tilgjengeligeAar) {
         for (const p of perioder) {
             try {
+                // 1. Ordinær kartlegging
                 const sti = `kartlegging/${aar}/${vFag}/${p}`;
                 const snap = await db.ref(sti).once('value');
                 const data = snap.val();
+
+                // 2. [RETEST v.2] Hent eventuell oppfølgingsprøve for samme år/fag/periode
+                const retestSti = `retest_kartlegging/${aar}/${vFag}/${p}`;
+                const retestSnap = await db.ref(retestSti).once('value');
+                const retestData = retestSnap.val();
 
                 if (data) {
                     Object.keys(data).forEach(trinn => {
@@ -952,6 +949,7 @@ async function visElevHistorikk(navn) {
 
                                     alleHistorikkData.push({
                                         aar, p, trinn, klasse,
+                                        erRetest: false,
                                         poeng: erUtfort ? e.sum : "Ikke utført",
                                         maks: maksTotal,
                                         grense: o.grenseTotal,
@@ -965,28 +963,62 @@ async function visElevHistorikk(navn) {
                         });
                     });
                 }
+
+                // [RETEST v.2] Legg til v.2-resultat på eleven hvis det finnes
+                if (retestData) {
+                    Object.keys(retestData).forEach(trinn => {
+                        Object.keys(retestData[trinn]).forEach(klasse => {
+                            const rtElev = retestData[trinn][klasse]?.[navn];
+                            if (rtElev && rtElev.sum !== undefined) {
+                                const o = typeof hentOppsettSpesifikk === 'function'
+                                          ? hentOppsettSpesifikk(aar, vFag, p, trinn)
+                                          : null;
+                                if (o) {
+                                    const maksTotal = o.oppgaver.reduce((s, op) => s + op.maks, 0);
+                                    alleHistorikkData.push({
+                                        aar, p, trinn, klasse,
+                                        erRetest: true,
+                                        poeng: rtElev.sum,
+                                        maks: maksTotal,
+                                        grense: o.grenseTotal,
+                                        prosent: Math.round((rtElev.sum / maksTotal) * 100),
+                                        grenseProsent: Math.round((o.grenseTotal / maksTotal) * 100),
+                                        snittProsent: null, // Skal ikke ha klassesnitt
+                                        statusTekst: "Retest v.2"
+                                    });
+                                }
+                            }
+                        });
+                    });
+                }
+
             } catch (singleErr) {
                 console.warn(`Kunne ikke lese periode ${p} for ${aar}:`, singleErr);
             }
         }
     }
 
-    // --- NYTT: FILTRERING ---
-    // Her fjerner vi alt som ligger "frem i tid" i forhold til valgt prøve i menyen
+    // Filtrering frem til valgt prøve i menyen
     let historikkData = alleHistorikkData.filter(d => {
         return hentVekt(d.aar, d.p) <= terskelVekt;
     });
 
     if (historikkData.length === 0) {
         tbody.innerHTML = `<tr><td colspan='5'>Ingen historikk funnet for ${navn} frem til ${valgtPeriode} ${valgtAar}.</td></tr>`;
-        if (window.oppdaterHistorikkChart) oppdaterHistorikkChart([]); // Tøm grafen
+        if (window.oppdaterHistorikkChart) oppdaterHistorikkChart([]);
         return;
     }
 
-    // Sortering (Trinn -> Periode)
-    historikkData.sort((a, b) => a.trinn - b.trinn || (a.p === "Høst" ? -1 : 1));
+    // Sortering: Trinn -> Periode -> Ordinær før Retest v.2
+    historikkData.sort((a, b) => {
+        const trinnDiff = parseInt(a.trinn) - parseInt(b.trinn);
+        if (trinnDiff !== 0) return trinnDiff;
+        const pDiff = (a.p === "Høst" ? -1 : 1) - (b.p === "Høst" ? -1 : 1);
+        if (pDiff !== 0) return pDiff;
+        return (a.erRetest ? 1 : 0) - (b.erRetest ? 1 : 0);
+    });
 
-    // Oppdater tabell (samme logikk som du hadde)
+    // Oppdater tabell
     tbody.innerHTML = historikkData.map(d => {
         const erUtfort = d.prosent !== null;
         let skårFarge = '#7f8c8d'; 
@@ -999,10 +1031,13 @@ async function visElevHistorikk(navn) {
             }
         }
 
-        const infoTekst = `${vFag}-${d.trinn}${d.klasse}-${d.p} ${d.aar}`;
+        const retestMerkelapp = d.erRetest 
+            ? ` <span style="background:#dbeafe; color:#1e40af; font-size:0.75em; padding:1px 6px; border-radius:4px; font-weight:600;">Retest v.2</span>` 
+            : '';
+        const infoTekst = `${vFag}-${d.trinn}${d.klasse}-${d.p} ${d.aar}${retestMerkelapp}`;
 
         return `
-        <tr style="line-height: 1.2;">
+        <tr style="line-height: 1.2; ${d.erRetest ? 'background-color: #f8fafc;' : ''}">
         <td style="text-align:left; padding: 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
             ${infoTekst}
         </td>
@@ -1016,7 +1051,6 @@ async function visElevHistorikk(navn) {
         `;
     }).join('');
 
-    // Tegn grafen med de filtrerte dataene
     if (window.oppdaterHistorikkChart) oppdaterHistorikkChart(historikkData);
 }
 
@@ -1024,91 +1058,76 @@ async function visElevHistorikk(navn) {
 function oppdaterHistorikkChart(historikkData) {
     const ctx = document.getElementById('historikkChart').getContext('2d');
     
-    // Hvis det finnes en graf fra før, slett den for å unngå flimring
     if (historikkChart) {
         historikkChart.destroy();
     }
 
-    const labels = historikkData.map(d => `${d.p} ${d.aar.split('-')[0]}`); // F.eks "Høst 2024"
-    const elevSkår = historikkData.map(d => d.prosent);
+    const labels = historikkData.map(d => 
+        d.erRetest ? `${d.p} ${d.aar.split('-')[0]} (v.2)` : `${d.p} ${d.aar.split('-')[0]}`
+    );
     
-    // Vi setter en fast verdi på 100 på Y-aksen så det er lett å lese
     historikkChart = new Chart(ctx, {
         type: 'line',
         data: {
             labels: labels,
             datasets: [{
-label: 'Elevens skår (%)',
-        data: historikkData.map(d => d.prosent),
-        borderColor: '#3182ce',
-        backgroundColor: 'rgba(49, 130, 206, 0.1)',
-        borderWidth: 3,
-        pointRadius: 5,
-        fill: true,
-        tension: 0.3,
-        spanGaps: false // Sikrer brudd ved "Ikke gjennomført"
-    },
-{
-label: 'Klassens snitt (%)',
-        data: historikkData.map(d => d.snittProsent),
-        borderColor: '#ed8936',
-        borderDash: [5, 5],
-        fill: false,
-        pointRadius: 0
-    },
-{
-        label: 'Kritisk grense (%)',
-        data: historikkData.map(d => d.grenseProsent),
-        borderColor: '#e53e3e', // Rød farge
-        borderWidth: 2,
-        borderDash: [2, 2], // Kortstiplet linje
-        fill: false,
-        pointRadius: 0,
-        order: 1 // Legger denne litt i bakgrunnen
-    }
-]
-        },
-
- options: {
-    responsive: true,
-    maintainAspectRatio: false,
-    scales: {
-        y: {
-            beginAtZero: true,
-            // 1. Vi setter max til 110 for å gi god plass til punkter på 100%
-            max: 110, 
-            title: { 
-                display: true, 
-                text: 'Prosent (%)' 
+                label: 'Elevens skår (%)',
+                data: historikkData.map(d => d.prosent),
+                borderColor: '#3182ce',
+                backgroundColor: 'rgba(49, 130, 206, 0.1)',
+                borderWidth: 3,
+                pointRadius: 5,
+                fill: true,
+                tension: 0.3,
+                spanGaps: false
             },
-            ticks: {
-                // 2. Vi tvinger aksen til å bare vise tall opp til 100
-                // Dette fjerner "110"-merket så diagrammet ser ryddig ut
-                callback: function(value) {
-                    if (value <= 100) return value + '%';
-                },
-                // Valgfritt: Tvinger faste hopp (0, 20, 40, 60, 80, 100)
-                stepSize: 20 
+            {
+                label: 'Klassens snitt (%)',
+                data: historikkData.map(d => d.snittProsent),
+                borderColor: '#ed8936',
+                borderDash: [5, 5],
+                fill: false,
+                pointRadius: 0,
+                spanGaps: true // Kobler linjen over v.2-punktet siden v.2 ikke har klassesnitt
+            },
+            {
+                label: 'Kritisk grense (%)',
+                data: historikkData.map(d => d.grenseProsent),
+                borderColor: '#e53e3e',
+                borderWidth: 2,
+                borderDash: [2, 2],
+                fill: false,
+                pointRadius: 0,
+                order: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    max: 110, 
+                    title: { display: true, text: 'Prosent (%)' },
+                    ticks: {
+                        callback: function(value) {
+                            if (value <= 100) return value + '%';
+                        },
+                        stepSize: 20 
+                    }
+                }
+            },
+            plugins: {
+                legend: { 
+                    position: 'top',
+                    labels: { padding: 20 }
+                }
+            },
+            layout: {
+                padding: { top: 10 }
             }
         }
-    },
-    plugins: {
-        legend: { 
-            position: 'top',
-            // 3. Legger til litt ekstra avstand mellom merkelappene og selve grafen
-            labels: {
-                padding: 20
-            }
-        }
-    },
-    // 4. Legger til padding i selve tegneområdet for å unngå at linjen berører kanten
-    layout: {
-        padding: {
-            top: 10 
-        }
-    }
-}
-});
+    });
 }
 
 function skrivUtHistorikk() {
