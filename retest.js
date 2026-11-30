@@ -125,6 +125,15 @@ function byggRetestModalHTML() {
             border-radius: 99px;
             flex-shrink: 0;
         }
+        .rt-ikke-utfort-badge {
+            background: #e2e8f0;
+            color: #475569;
+            font-weight: 700;
+            font-size: 0.72rem;
+            padding: 1px 6px;
+            border-radius: 99px;
+            flex-shrink: 0;
+        }
 
         .rt-table-wrap { border: 1px solid #e2e8f0; border-radius: 8px; overflow-x: auto; background: #fff; }
         .rt-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
@@ -254,16 +263,22 @@ async function lastRetestData() {
         cbContainer.innerHTML = rtKlasseElever.map((navn, idx) => {
             const erValgt = rtValgteElever.has(navn);
             const ordInfo = ordData[navn];
-            const kritiskMerk = (ordInfo && ordInfo.sum !== undefined && rtGjeldendeOppsett && ordInfo.sum <= rtGjeldendeOppsett.grenseTotal)
-                ? `<span class="rt-kritisk-badge" title="Under kritisk grense på ordinær prøve (${ordInfo.sum} p)">!</span>`
-                : '';
+            
+            let statusMerk = '';
+            if (ordInfo) {
+                if (ordInfo.ikkeGjennomfort === true) {
+                    statusMerk = `<span class="rt-ikke-utfort-badge" title="Ikke gjennomført ordinær prøve">—</span>`;
+                } else if (ordInfo.sum !== undefined && rtGjeldendeOppsett && ordInfo.sum <= rtGjeldendeOppsett.grenseTotal) {
+                    statusMerk = `<span class="rt-kritisk-badge" title="Under kritisk grense på ordinær prøve (${ordInfo.sum} p)">!</span>`;
+                }
+            }
 
             return `
                 <label class="rt-student-item" title="${rtEscapeAttr(navn)}">
                     <input type="checkbox" data-idx="${idx}" ${erValgt ? 'checked' : ''} 
                            onchange="toggleRetestElev(${idx}, this.checked)">
                     <span class="rt-student-name">${navn}</span>
-                    ${kritiskMerk}
+                    ${statusMerk}
                 </label>
             `;
         }).join('');
@@ -298,7 +313,7 @@ function tegnRetestTabell() {
             <thead><tr><th>Ingen elever krysset av</th></tr></thead>
             <tbody><tr><td style="padding:24px; color:#64748b; text-align:center;">
                 Kryss av én eller flere elever i listen til venstre for å legge inn resultater fra retesten.<br>
-                <small>(Elever merket med rødt <strong style="color:#dc2626;">!</strong> lå under kritisk grense på ordinær prøve.)</small>
+                <small>(Rødt <strong style="color:#dc2626;">!</strong> = under kritisk grense &nbsp;|&nbsp; Grått <strong>—</strong> = ikke gjennomført ordinær prøve.)</small>
             </td></tr></tbody>`;
         return;
     }
